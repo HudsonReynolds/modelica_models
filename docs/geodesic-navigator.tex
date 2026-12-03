@@ -1,0 +1,545 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\newcommand{\vect}[1]{\boldsymbol{#1}}
+\newcommand{\x}{\vect{x}}
+\newcommand{\vv}{\vect{v}}
+\newcommand{\aal}{\vect{\alpha}}
+\newcommand{\J}{\vect{J}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\order}[1]{\mathcal{O}\!\left(#1\right)}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{The Geodesic Inertial Navigator\\[4pt]
+\large Relativistic dead reckoning for a solar sail, and its error against Newtonian navigation\\
+\normalsize \code{GeneralRelativity.Navigation} in the \code{modelica\_models} library}
+\author{}
+\date{December 2026}
+
+\setlength{\emergencystretch}{3em}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+An inertial navigator turns two sensor streams, an accelerometer and a clock, into a position by integrating equations of
+motion. A conventional navigator integrates Newton's second law in Euclidean space and takes the clock reading as absolute
+time. In general relativity neither assumption holds: the spacecraft follows a geodesic of curved spacetime, its clock
+keeps proper time, and its accelerometer measures proper, not coordinate, acceleration. This document gives the complete
+formulation of a \emph{geodesic navigator} that integrates the first post-Newtonian (1PN) equations of motion, the
+weak-field limit of the geodesic equation, in coordinate time. It derives every term, describes the error-propagation
+scheme used to compare navigators to sub-millimetre resolution, lists the verification tests, and reports results for two
+solar-sail missions: a 49-day spiral from geostationary orbit to the Moon, where a Newtonian navigator drifts by
+\SI{5.8}{m}, and a 171-day sundiver that reaches \SI{86}{km/s} at \SI{0.2}{AU}, where it drifts by \SI{129}{km}. With ideal
+sensors the geodesic navigator's error is zero by construction.
+\end{abstract}
+
+\tableofcontents
+
+%======================================================================
+\section{The problem}
+%======================================================================
+
+A spacecraft carries
+\begin{itemize}
+  \item an \textbf{accelerometer}, which measures the non-gravitational (here: sail) acceleration in the spacecraft's
+        rest frame, the \emph{proper acceleration} $\aal$;
+  \item a \textbf{clock}, which measures \emph{proper time} $\tau$ along the spacecraft's worldline;
+  \item an attitude reference (star tracker), so that $\aal$ can be expressed along the coordinate axes.
+\end{itemize}
+Given the exact initial state, the navigator dead-reckons: it integrates a model of the equations of motion driven by
+$\aal(\tau)$ and indexed by $\tau$, with no external tracking. Every navigator receives the same sensor streams; they
+differ only in the physics they assume. The navigation error of a navigator is the difference between the position it
+believes and the true position at the same clock reading.
+
+The \emph{truth} is the motion of a test body in the weak-field metric of the central body, pushed by its sail. The
+\emph{geodesic navigator} integrates exactly this model; the \emph{Newtonian navigator} integrates Newton's law. Five
+further navigators each omit one relativistic ingredient, so the Newtonian error can be split by cause
+(Table~\ref{tab:navigators}).
+
+%======================================================================
+\section{Spacetime model}
+%======================================================================
+
+\subsection{Metric}
+The parametrized post-Newtonian (PPN) metric of an isolated, slowly rotating body, to the order needed for the 1PN
+equations of motion, is
+\begin{align}
+  g_{00} &= -1 + \frac{2U}{c^2} - \frac{2\beta U^2}{c^4}, \label{eq:g00}\\
+  g_{0i} &= -\frac{2(1+\gamma)}{c^3}\, G\,\frac{(\J\times\x)_i}{r^3}, \label{eq:g0i}\\
+  g_{ij} &= \left(1 + \frac{2\gamma U}{c^2}\right)\delta_{ij}, \label{eq:gij}
+\end{align}
+with $U = GM/r$ the (positive) Newtonian potential, $\J$ the spin angular momentum of the central body, and
+$\beta = \gamma = 1$ in general relativity. Everything below uses $\beta=\gamma=1$; the force conversion and de Sitter
+terms keep $\gamma$ explicit, as in the code.
+
+\subsection{Frames and time scales}
+Two frames are used, both following the IAU 2000 resolutions \cite{soffel2003}:
+\begin{description}
+  \item[Earth-centred] (cislunar mission). Coordinates analogous to the GCRS, with coordinate time analogous to TCG.
+        The Earth is the central body. The Moon and the Sun act only through their \emph{tidal} fields, since the
+        Earth-centred frame falls freely with the Earth. The axes are kinematically non-rotating with respect to
+        the distant stars, so a de Sitter precession term appears (Section~\ref{sec:desitter}).
+  \item[Sun-centred] (sundiver). Coordinates analogous to the BCRS centred on the Sun, coordinate time analogous to TCB.
+        The Sun is the only body; there is no de Sitter term.
+\end{description}
+In both frames the Moon and the Sun move on circular orbits in the $xy$ plane, and the problem is planar.
+
+%======================================================================
+\section{Equations of motion of the truth}
+%======================================================================
+
+The true trajectory obeys
+\begin{equation}
+  \ddot\x = \underbrace{\vect{g}_\mathrm{N}(\x,t)}_{\text{Newton}}
+          + \underbrace{\vect{a}_\mathrm{S}}_{\text{Schwarzschild}}
+          + \underbrace{\vect{a}_\mathrm{LT}}_{\text{Lense--Thirring}}
+          + \underbrace{\vect{a}_\mathrm{dS}}_{\text{de Sitter}}
+          + \underbrace{\vect{a}_\mathrm{F}(\aal,\x,\vv)}_{\text{sail force}},
+  \qquad \dot{} = \frac{\dd}{\dd t},
+  \label{eq:eom}
+\end{equation}
+which is IERS Conventions (2010) eq.~10.12 \cite{iers2010} with the sail force added, converted from proper to coordinate
+acceleration (Section~\ref{sec:force}). Without the four relativistic modifications ($\vect{a}_\mathrm{S}$,
+$\vect{a}_\mathrm{LT}$, $\vect{a}_\mathrm{dS}$, and $\vect{a}_\mathrm{F}\to\aal$) it is Newton's second law.
+
+\subsection{Newtonian gravity}
+\begin{equation}
+  \vect{g}_\mathrm{N} = -\frac{GM\,\x}{r^3}
+   - \sum_{b\in\{\text{Moon},\,\text{Sun}\}} GM_b\left(\frac{\x-\x_b}{|\x-\x_b|^3} + \frac{\x_b}{|\x_b|^3}\right),
+\end{equation}
+where the sum is present only in the Earth-centred frame. The second term in the bracket is the indirect
+acceleration of the Earth itself, so only the tidal (differential) pull of each third body acts.
+
+\subsection{Schwarzschild term}
+The geodesic of the metric \eqref{eq:g00}--\eqref{eq:gij} without spin, in harmonic coordinates with $\beta=\gamma=1$, is
+the Newtonian acceleration plus
+\begin{equation}
+  \vect{a}_\mathrm{S} = \frac{GM}{c^2 r^3}\left[\left(\frac{4GM}{r} - v^2\right)\x + 4(\x\cdot\vv)\,\vv\right].
+  \label{eq:schw}
+\end{equation}
+Its size relative to Newtonian gravity is of order $GM/(c^2r) + v^2/c^2$: about $10^{-10}$ near geostationary orbit, but
+$10^{-7}$ at \SI{0.2}{AU} from the Sun at \SI{86}{km/s}. It produces the perihelion advance $6\pi GM/[c^2a(1-e^2)]$ per orbit.
+Equation~\eqref{eq:schw} is \code{Perturbation.postNewtonianAcceleration}.
+
+\subsection{Lense--Thirring term}
+The gravitomagnetic part $g_{0i}$ of the metric \eqref{eq:g0i} gives
+\begin{equation}
+  \vect{a}_\mathrm{LT} = \frac{2G}{c^2r^3}\left[\frac{3}{r^2}(\x\cdot\J)(\x\times\vv) + \vv\times\J\right],
+  \label{eq:lt}
+\end{equation}
+(\code{Perturbation.lenseThirringAcceleration}) with $J_\oplus = \SI{5.86e33}{kg.m^2/s}$ and
+$J_\odot = \SI{1.92e41}{kg.m^2/s}$, both along $+z$.
+
+\subsection{de Sitter (geodetic) term}\label{sec:desitter}
+Earth-centred axes that do not rotate relative to the distant stars are not locally inertial. A gyroscope carried along
+the Earth's orbit precesses relative to them at the de Sitter rate
+\begin{equation}
+  \vect{\Omega}_\mathrm{dS} = \left(\gamma+\tfrac12\right)\frac{GM_\odot}{c^2R^3}\,(\x_\odot\times\vv_\odot),
+  \qquad |\vect{\Omega}_\mathrm{dS}| \approx 19.2~\text{mas/yr},
+\end{equation}
+where $\x_\odot$ and $\vv_\odot$ are the Sun's position and velocity relative to the Earth and $R = |\x_\odot|$. A body
+moving in these axes feels the Coriolis acceleration $2\vect{\Omega}_\mathrm{dS}\times\vv$, the third term of IERS
+eq.~10.12:
+\begin{equation}
+  \vect{a}_\mathrm{dS} = (1+2\gamma)\left[\frac{GM_\odot}{c^2R^3}\,(\x_\odot\times\vv_\odot)\right]\times\vv .
+  \label{eq:ds}
+\end{equation}
+In IERS notation, with $\vect{R} = -\x_\odot$ the Earth's position relative to the Sun, the bracket is
+$\dot{\vect{R}}\times(-GM_\odot\vect{R}/(c^2R^3))$. For a cislunar spacecraft $|\vect{a}_\mathrm{dS}|\sim\SI{2e-11}{m/s^2}$.
+The term exists only in the Earth-centred frame.
+
+\subsection{Terms left out}
+The Moon's and the Sun's own post-Newtonian terms in the Earth-centred frame are smaller than the central body's by their
+tidal ratios and are omitted, as are 2PN terms ($\order{c^{-4}}$), the Earth's oblateness, and solar radiation pressure on
+anything but the ideal sail. All of these are either the same for every navigator or far below the effects studied.
+
+%======================================================================
+\section{The clock: proper time and coordinate time}
+%======================================================================
+
+From $\dd s^2 = -c^2\dd\tau^2 = g_{\mu\nu}\,\dd x^\mu \dd x^\nu$ with \eqref{eq:g00} and \eqref{eq:gij},
+\begin{equation}
+  \frac{\dd\tau}{\dd t} = \sqrt{1 - \frac{2U}{c^2} - \frac{v^2}{c^2} + \order{c^{-4}}}
+   = 1 - \varepsilon, \qquad
+  \varepsilon = \frac{U}{c^2} + \frac{v^2}{2c^2}.
+  \label{eq:clock}
+\end{equation}
+(\code{Navigation.clockRateOffset}.) In geostationary orbit $\varepsilon = 1.5\,GM_\oplus/(c^2r) = 1.58\times10^{-10}$:
+the clock loses \SI{13.6}{\micro s} per day. At a sundiver's perihelion, $\varepsilon\approx 9\times10^{-8}$.
+
+In the Earth-centred frame, TCG keeps only the tidal part of an external body's potential (the uniform part and the
+gradient are absorbed by the free fall of the frame):
+\begin{equation}
+  U(\x) = \frac{GM_\oplus}{r} + \sum_b \left[\frac{GM_b}{|\x-\x_b|} - \frac{GM_b}{|\x_b|}
+           - \frac{GM_b\,\x\cdot\x_b}{|\x_b|^3}\right].
+\end{equation}
+
+\paragraph{Converting the clock reading.} The geodesic navigator recovers its estimate $\hat t$ of coordinate time by
+integrating
+\begin{equation}
+  \frac{\dd\hat t}{\dd\tau} = \frac{1}{1-\hat\varepsilon},\qquad \hat\varepsilon = \varepsilon(\hat\x,\hat\vv,\hat t),
+\end{equation}
+using its own estimated state. A navigator that skips this step uses $\hat t = \tau$. Since it then integrates
+$\dd^2\x/\dd\tau^2$ as if it were $\dd^2\x/\dd t^2$, while truly
+$\dd^2\x/\dd\tau^2 \approx (1+2\varepsilon)\,\ddot\x + \dots$, the omission acts like a fractional error of order $2\varepsilon$ in
+every acceleration, which grows secularly into an along-track error.
+
+%======================================================================
+\section{The accelerometer: proper to coordinate acceleration}\label{sec:force}
+%======================================================================
+
+An accelerometer measures proper length per proper time squared in its instantaneous rest frame. To enter the
+coordinate equation of motion \eqref{eq:eom}, the reading must be converted. Three factors contribute at
+$\order{c^{-2}}$:
+
+\begin{enumerate}
+  \item \textbf{Spatial metric.} A static observer's proper metre is $1+\gamma U/c^2$ coordinate metres, since
+        $g_{ij} = (1+2\gamma U/c^2)\delta_{ij}$. A proper displacement $\dd\ell$ is $\dd\ell\,(1-\gamma U/c^2)$ in
+        coordinates.
+  \item \textbf{Time dilation by gravity.} The static observer's proper time runs at $\dd\tau_s/\dd t = 1 - U/c^2$, and
+        acceleration scales with the inverse square of the time unit: a factor $(1-U/c^2)^2 \approx 1 - 2U/c^2$.
+  \item \textbf{Boost to the moving frame.} In special relativity, a body with proper acceleration $\aal$ moving at
+        velocity $\vv$ has coordinate acceleration
+        \begin{equation}
+          \vect{a} = \frac{\aal_\perp}{\gamma_v^2} + \frac{\aal_\parallel}{\gamma_v^3}
+          \approx \aal\left(1-\frac{v^2}{c^2}\right) - \frac{(\vv\cdot\aal)\,\vv}{2c^2},
+        \end{equation}
+        using $\gamma_v^{-2}\approx 1-v^2/c^2$, $\gamma_v^{-3}\approx 1-\tfrac32 v^2/c^2$ and
+        $\aal_\parallel v^2 = (\vv\cdot\aal)\vv$.
+\end{enumerate}
+Multiplying the factors and dropping $\order{c^{-4}}$,
+\begin{equation}
+  \boxed{\;\vect{a}_\mathrm{F} = \aal\left[1 - \frac{(2+\gamma)\,U}{c^2} - \frac{v^2}{c^2}\right]
+                   - \frac{(\vv\cdot\aal)\,\vv}{2c^2}\;}
+  \label{eq:force}
+\end{equation}
+(\code{Navigation.properToCoordinateAcceleration}). A Newtonian navigator uses $\vect{a}_\mathrm{F} = \aal$. The
+difference is about \SI{e-13}{m/s^2} for a cislunar sail but \SI{e-8}{m/s^2} for a sundiver at perihelion.
+
+Two independent checks are in the test model (Section~\ref{sec:tests}): with $U=0$, \eqref{eq:force} reproduces the exact
+special-relativistic transformation to fourth order in $v/c$; and an observer hovering at fixed isotropic radius $\rho$,
+pushed by the exact hovering proper acceleration $GM/[\rho^2(1-q^2)(1+q)^2]$ with $q = r_s/(4\rho)$, has zero coordinate
+acceleration from Newton plus \eqref{eq:schw} plus \eqref{eq:force}.
+
+%======================================================================
+\section{The sail}
+%======================================================================
+
+The sail is ideal, flat and perfectly reflecting: the force is along the sail normal $\vect n$ with
+\begin{equation}
+  \aal = a_c\left(\frac{\SI{1}{AU}}{d}\right)^2\cos^2\!\alpha_c\;\vect n,
+\end{equation}
+where $a_c$ is the characteristic acceleration (face-on to the Sun at \SI{1}{AU}), $d$ the distance to the Sun and
+$\alpha_c$ the cone angle between $\vect n$ and the sunlight. This is what an ideal accelerometer reads: gravity is not
+felt.
+
+\paragraph{Cislunar steering.} Locally optimal energy gain \cite{mcinnes1999}: thrust is wanted along the velocity, at
+angle $\theta$ to the sunlight. Maximizing $\cos^2\alpha_c\cos(\theta-\alpha_c)$ gives
+$\tan(\theta-\alpha_c) = 2\tan\alpha_c$, i.e.
+\begin{equation}
+  \alpha_c = \operatorname{atan2}\!\left(-3\cos\theta + \sqrt{9\cos^2\theta + 8\sin^2\theta},\; 4\sin\theta\right).
+\end{equation}
+When the velocity points straight at the Sun the sail turns edge-on ($\alpha_c=\pi/2$). There is no thrust in the
+Earth's cylindrical shadow.
+
+\paragraph{Sundiver steering.} Edge-on (no thrust) while falling toward the Sun ($\x\cdot\vv<0$), face-on from perihelion
+on.
+
+\paragraph{Sail performance.} Flown sails reach about \SIrange{0.05}{0.16}{mm/s^2} (LightSail~2, NEA Scout, ACS3)
+\cite{acs3,neascout}; cislunar mission studies assume \SIrange{1}{1.3}{mm/s^2} \cite{howell2011,howell2015}. Sundiver
+concepts leave the solar system at \SIrange{30}{66}{km/s}, with near-term sails credited with about \SI{35}{km/s}
+(\SI{7}{AU/yr}) \cite{matloff2023,sundiver2020}. In the cislunar case the speed (0.4 to \SI{4.3}{km/s}) is set by
+the Earth's gravity, not the sail.
+
+\paragraph{What the sail does not change.} Steering is commanded from the true state, so all navigators see exactly the
+same $\aal(\tau)$. Doppler and aberration of the sunlight change the force by $\order{v/c}$, but they change what the
+accelerometer reads, not how a navigator must interpret the reading, so they are omitted.
+
+%======================================================================
+\section{The navigators}
+%======================================================================
+
+\begin{table}[ht]
+\centering
+\caption{The seven navigators. ``Clock'' means the navigator converts $\tau$ to coordinate time with
+\eqref{eq:clock}. The other four columns are the \code{include} flags of \code{coordinateAcceleration}.}
+\label{tab:navigators}
+\begin{tabular}{@{}rlccccc@{}}
+\toprule
+ & Navigator & Clock & Schwarzschild & Lense--Thirring & de Sitter & Force conv.\\
+\midrule
+1 & Newtonian              & -- & -- & -- & -- & -- \\
+2 & no clock correction    & -- & \checkmark & \checkmark & \checkmark & \checkmark \\
+3 & no Schwarzschild term  & \checkmark & -- & \checkmark & \checkmark & \checkmark \\
+4 & no Lense--Thirring term& \checkmark & \checkmark & -- & \checkmark & \checkmark \\
+5 & no de Sitter term      & \checkmark & \checkmark & \checkmark & -- & \checkmark \\
+6 & no force conversion    & \checkmark & \checkmark & \checkmark & \checkmark & -- \\
+7 & geodesic               & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Newtonian navigator.}
+\begin{equation}
+  \frac{\dd^2\hat\x}{\dd\tau^2} = \aal(\tau) + \vect g_\mathrm{N}(\hat\x,\tau).
+\end{equation}
+Newton's law in Euclidean space; the clock reading is absolute time, also for the positions of the Moon and the Sun.
+
+\paragraph{Geodesic navigator.}
+\begin{equation}
+  \frac{\dd\hat t}{\dd\tau} = \frac{1}{1-\varepsilon(\hat\x,\hat\vv,\hat t)},\qquad
+  \frac{\dd^2\hat\x}{\dd\hat t^2} = \vect g_\mathrm{N} + \vect a_\mathrm{S} + \vect a_\mathrm{LT} + \vect a_\mathrm{dS}
+                                  + \vect a_\mathrm{F}(\aal),
+\end{equation}
+everything evaluated at the navigator's own state $(\hat\x,\hat\vv,\hat t)$. These are the truth equations, so with
+ideal sensors and the exact initial state its error is identically zero; in practice its error is whatever the
+sensors contribute (the model parameter \code{accelerometerBias}).
+
+\paragraph{Ablation navigators.} Navigators 2--6 are the geodesic navigator with exactly one ingredient removed. Because
+the error vectors add with signs and directions, the ablation errors do \emph{not} sum to the Newtonian error; each
+measures how much one effect matters given all the others.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=7mm and 14mm, box/.style={draw, rounded corners, align=center, inner sep=4pt, font=\small},
+  >={Stealth[length=2mm]}]
+  \node[box] (acc) {accelerometer\\$\aal(\tau)$};
+  \node[box, below=of acc] (clk) {clock\\$\tau$};
+  \node[box, right=of acc] (conv) {proper $\to$ coordinate\\acceleration \eqref{eq:force}};
+  \node[box, right=of clk] (time) {$\dd\hat t/\dd\tau = 1/(1-\hat\varepsilon)$\\\eqref{eq:clock}};
+  \node[box, right=of conv, yshift=-6mm] (eom) {1PN equations of motion\\$\vect g_\mathrm{N}+\vect a_\mathrm{S}+\vect a_\mathrm{LT}+\vect a_\mathrm{dS}+\vect a_\mathrm{F}$};
+  \node[box, below=12mm of eom] (state) {state\\$(\hat t,\hat\x,\hat\vv)$};
+  \draw[->] (acc) -- (conv);
+  \draw[->] (clk) -- (time);
+  \draw[->] (conv) -- (eom);
+  \draw[->] (time) -- (eom);
+  \draw[->] (eom) -- node[right, font=\footnotesize]{integrate} (state);
+  \draw[->] (state.west) -| node[below, pos=0.25, font=\footnotesize]{$\hat U,\hat\vv$} (time.south);
+  \draw[->, dashed] (state.east) to[bend right=50] node[right, font=\footnotesize]{$\hat\x,\hat\vv,\hat t$} (eom.east);
+\end{tikzpicture}
+\caption{Data flow of the geodesic navigator. The estimated state feeds back into the clock conversion (through
+$\hat U$ and $\hat v$), into the force conversion and into the gravitational terms.}
+\end{figure}
+
+%======================================================================
+\section{Error propagation (Encke's method)}
+%======================================================================
+
+The errors of interest are millimetres to kilometres against positions of $10^8$ to \SI{e11}{m}. Integrating each
+navigator separately and subtracting would lose them in round-off and in the integrator's tolerance. Instead, each
+navigator is integrated as its \emph{difference from the truth at the same clock reading}, as functions of true
+coordinate time $t$:
+\begin{equation}
+  \delta T(t) = \hat t(\tau(t)) - t, \qquad
+  \delta\x(t) = \hat\x(\tau(t)) - \x(t), \qquad
+  \delta\vv(t) = \hat\vv(\tau(t)) - \vv(t).
+\end{equation}
+For the Newtonian navigator $\hat t \equiv \tau$ and $\hat\vv = \dd\hat\x/\dd\tau$.
+
+\paragraph{Time error.} Its rate is $\rho = \dd\hat t/\dd t - 1 = (\dd\hat t/\dd\tau)(\dd\tau/\dd t) - 1$:
+\begin{equation}
+  \rho = \begin{cases}
+    \dfrac{1-\varepsilon}{1-\hat\varepsilon} - 1 = \dfrac{\hat\varepsilon - \varepsilon}{1-\hat\varepsilon}
+       & \text{clock-aware navigators,}\\[10pt]
+    (1-\varepsilon) - 1 = -\varepsilon & \text{navigators that take } \hat t=\tau,
+  \end{cases}
+\end{equation}
+both written so that no difference of nearly equal numbers is formed.
+
+\paragraph{Position and velocity errors.} With the navigator's own dynamics
+$\dd\hat\x/\dd\hat t = \hat\vv$, $\dd\hat\vv/\dd\hat t = \hat{\vect a}$ and $\dd\hat t/\dd t = 1+\rho$:
+\begin{align}
+  \frac{\dd\,\delta T}{\dd t} &= \rho, \\
+  \frac{\dd\,\delta\x}{\dd t} &= (1+\rho)\hat\vv - \vv = \delta\vv + \rho\,(\vv + \delta\vv), \\
+  \frac{\dd\,\delta\vv}{\dd t} &= (1+\rho)\hat{\vect a} - \vect a = \hat{\vect a} - \vect a + \rho\,\hat{\vect a},
+\end{align}
+where $\hat{\vect a}$ is the navigator's acceleration model evaluated at $(\x+\delta\x,\;\vv+\delta\vv,\;t+\delta T)$
+with the measured $\aal$ (plus any bias), and $\vect a$ is the truth's. The right-hand sides are differences of
+accelerations at nearby states, so their relative precision is that of the difference, not of the full state. The
+truth's own integration error is common to all navigators and cancels to first order.
+
+Each mission therefore integrates $7 + 3\cdot 7\cdot 2 = 49$ error states alongside the 7 truth states
+$(\x,\vv,\tau)$; DASSL with relative tolerance $10^{-9}$ and nominal values \SI{1}{ms}, \SI{1}{m} and
+\SI{1}{\micro m/s} for the error states. Tightening the tolerance to $10^{-10}$ changes the errors by less than 0.01\%.
+
+%======================================================================
+\section{Implementation}
+%======================================================================
+
+\begin{table}[ht]
+\centering
+\caption{Package \code{GeneralRelativity.Navigation}.}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{9.5cm}@{}}
+\toprule
+Class & Role \\
+\midrule
+\code{SailScenario} & Record: frame (Earth- or Sun-centred), central $GM$, $\J$, radius; Moon and Sun orbits; $a_c$; steering law; $c$. \\
+\code{sunPosition}, \code{moonPosition} & Circular third-body ephemerides. \\
+\code{newtonianGravity} & $\vect g_\mathrm{N}$: central body plus tidal Moon and Sun. \\
+\code{gravitationalPotential} & $U$ for the clock (tidal potentials in the Earth-centred frame). \\
+\code{clockRateOffset} & $\varepsilon = U/c^2 + v^2/(2c^2)$, eq.~\eqref{eq:clock}. \\
+\code{inShadow} & Cylindrical shadow of the central body. \\
+\code{locallyOptimalSailNormal} & McInnes's locally optimal cone angle. \\
+\code{sailAcceleration} & $\aal$: steering, inverse-square sunlight, shadow. \\
+\code{properToCoordinateAcceleration} & Eq.~\eqref{eq:force}. \\
+\code{deSitterAcceleration} & Eq.~\eqref{eq:ds}. \\
+\code{coordinateAcceleration} & Eq.~\eqref{eq:eom} with the flags \code{include[4]} = \{Schwarzschild, Lense--Thirring, de Sitter, force conversion\}. \\
+\code{NavigationComparison} & Truth, seven navigators as Encke error states, stopping conditions, scene output for the viewer. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The examples \code{Examples.SolarSailCislunar} and \code{Examples.SolarSailSundiver} extend
+\code{NavigationComparison}. The functions \code{Visualization.writeSailNavigation} and
+\code{Visualization.writeSailNavigationSample} write the scene that the viewer's \code{sailnav} style animates.
+
+%======================================================================
+\section{Verification}\label{sec:tests}
+%======================================================================
+
+\code{Tests.GeneralRelativityNavigationTests} checks:
+\begin{enumerate}
+  \item \textbf{1PN equations against the geodesic equation.} In a strong field ($GM/(c^2r) = 5\times10^{-4}$), the
+        numerical geodesic of isotropic Schwarzschild, converted to $\dd^2\x/\dd t^2$ via
+        $\ddot x^i = (c/u^0)^2(a^i - u^i a^0/u^0)$, equals Newton plus \eqref{eq:schw} to within $2\times10^{-3}$ of the
+        post-Newtonian term (the remainder is second order), while Newton alone misses by the full term.
+  \item \textbf{Force conversion, special relativity.} Eq.~\eqref{eq:force} with $U=0$ against
+        $\aal_\perp/\gamma_v^2 + \aal_\parallel/\gamma_v^3$ at $v = 0.01c$.
+  \item \textbf{Force conversion, gravity.} A hovering observer has zero coordinate acceleration.
+  \item \textbf{Clock rate.} $\varepsilon = 1.5GM_\oplus/(c^2r)$ in geostationary orbit; the heliocentric potential.
+  \item \textbf{de Sitter precession.} $|\vect a_\mathrm{dS}|/(2v)$ = \SI{19.2}{mas/yr}, and $\vect a_\mathrm{dS}\perp\vv$.
+  \item \textbf{Steering.} The locally optimal cone angle against brute-force maximization at seven angles, and edge-on
+        when the wanted direction points at the Sun.
+  \item \textbf{Sail force and shadow.} $a_c$ face-on at \SI{1}{AU}; no thrust edge-on, or in the Earth's shadow.
+\end{enumerate}
+The two examples assert at the end of the run that the geodesic navigator's error is below \SI{1}{\micro m} and that the
+Newtonian error and mission duration are in their expected ranges. An independent Python prototype (SciPy DOP853) agrees
+with the Modelica results to five significant figures (\SI{128946.58}{m} versus \SI{128946.57}{m} for the sundiver).
+
+%======================================================================
+\section{Results}
+%======================================================================
+
+\subsection{Missions}
+\begin{description}
+  \item[Cislunar spiral.] $a_c = \SI{1}{mm/s^2}$, start in circular geostationary orbit
+        ($r_0 = \SI{42164}{km}$), Earth-centred frame, locally optimal steering. Stops on entering the Moon's sphere of
+        influence, $r_\mathrm{SOI} = d_{\oplus\mathrm{M}}(M_\mathrm{M}/M_\oplus)^{0.4} \approx \SI{66000}{km}$, after
+        \SI{49.36}{days}. Speed 0.38 to \SI{4.33}{km/s}.
+  \item[Sundiver.] $a_c = \SI{2}{mm/s^2}$ (lightness number 0.34), Sun-centred frame. Falls edge-on from \SI{1}{AU}
+        aphelion to \SI{0.2}{AU} perihelion, where it passes at \SI{86.0}{km/s} and turns face-on; stops at
+        \SI{2.5}{AU} after \SI{171.4}{days}, leaving at \SI{44.5}{km/s}.
+\end{description}
+
+\subsection{Errors}
+
+\begin{table}[ht]
+\centering
+\caption{Position error of each navigator. ``End'' is at the end of the mission; ``peak'' is the largest value during
+it, where different. The Newtonian error at the end, split into radial and along-track: cislunar $+1.64$ and
+\SI{-5.61}{m}; sundiver $+34.0$ and \SI{-124.4}{km}; cross-track is zero (planar problem).}
+\label{tab:results}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Cislunar (49.4 d)} & \multicolumn{2}{c}{Sundiver (171.4 d)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Navigator & end & peak & end & peak \\
+\midrule
+Newtonian               & \SI{5.84}{m}  &               & \SI{128.9}{km} & \\
+no clock correction     & \SI{0.22}{m}  & \SI{1.94}{m}  & \SI{78.7}{km}  & \\
+no Schwarzschild term   & \SI{4.28}{m}  &               & \SI{81.1}{km}  & \\
+no Lense--Thirring term & \SI{2.6}{cm}  &               & \SI{11.0}{m}   & \\
+no de Sitter term       & \SI{1.95}{m}  &               & 0 (no term)    & \\
+no force conversion     & \SI{0.28}{m}  & \SI{2.77}{m}  & \SI{59.4}{km}  & \\
+geodesic                & 0             &               & 0              & \\
+\midrule
+Clock lag $\tau - t$    & \SI{-0.361}{ms} & & \SI{-0.387}{s} & \\
+Bias reference $\tfrac12 bt^2$, $b=\SI{e-10}{m/s^2}$ & \SI{909}{m} & & \SI{11.0}{km} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/geodesic-navigator-errors.pdf}
+\caption{Position error against coordinate time for the Newtonian navigator and the five ablation navigators (the
+geodesic navigator's error is zero). Left: cislunar spiral, in metres. Right: sundiver, in kilometres; the force
+conversion only matters after perihelion (day 85), when the sail turns face-on.}
+\label{fig:errors}
+\end{figure}
+
+\subsection{Discussion}
+\begin{itemize}
+  \item \textbf{Cislunar.} The Newtonian error reaches \SI{5.8}{m}, dominated by the Earth's Schwarzschild term
+        (\SI{4.3}{m}) and, unusually, the de Sitter precession of Earth-centred axes (\SI{2.0}{m}). The clock and force
+        conversions each reach 2 to \SI{3}{m} during the spiral but partly undo themselves by arrival. An excellent
+        accelerometer bias of \SI{e-10}{m/s^2} alone would put either navigator \SI{900}{m} off over the same time: in
+        cislunar space, Newtonian navigation is limited by its sensors, not by its physics.
+  \item \textbf{Sundiver.} Deep in the Sun's potential and at \SI{86}{km/s}, the relativistic terms are $10^{-7}$ of Newtonian
+        gravity rather than $10^{-10}$. The clock rate, the Schwarzschild term and the force conversion each contribute
+        60 to \SI{80}{km}; the Newtonian navigator ends \SI{129}{km} off, mostly along-track. This is larger than the
+        \SI{11}{km} the same accelerometer bias would cause, so here the choice of equations of motion matters more than
+        the sensor.
+  \item \textbf{Non-additivity.} The ablation errors are vectors, and partly cancel, so they do not sum to the Newtonian
+        error. Figure~\ref{fig:errors} shows the Newtonian error below the no-Schwarzschild error for long stretches
+        for this reason.
+  \item \textbf{Scaling.} All terms scale with $GM/(c^2r)$ and $v^2/c^2$, and the resulting position errors grow roughly
+        with the square of the mission duration. A sail diving closer to the Sun (the extreme concepts at a few solar
+        radii, above \SI{300}{km/s} \cite{niac}) would make the relativistic error larger by more than an order of
+        magnitude.
+\end{itemize}
+
+%======================================================================
+\section{Limitations and possible extensions}
+%======================================================================
+
+\begin{itemize}
+  \item Planar geometry: no lunar inclination, no tilt between the ecliptic and the equator; cross-track errors are zero.
+  \item Ideal sensors except for an optional constant accelerometer bias; no scale factor errors, noise or clock drift.
+  \item Steering from the true state; attitude known exactly in the coordinate axes (stellar aberration corrected).
+  \item The Moon's and Sun's own post-Newtonian terms and 2PN terms omitted.
+  \item No lunar capture; no tracking measurements. A natural extension is to feed the geodesic equations of motion
+        into an extended Kalman filter with range and Doppler, where the same relativistic models enter the
+        measurement equations (light time, Shapiro delay).
+  \item The PPN parameters $\beta,\gamma$ are fixed at 1; exposing them would let the model study how well a navigator
+        could constrain $\gamma$ from its own residuals.
+\end{itemize}
+
+\begin{thebibliography}{99}
+\bibitem{iers2010} G.~Petit and B.~Luzum (eds.), \emph{IERS Conventions (2010)}, IERS Technical Note 36, ch.~10,
+  Verlag des Bundesamts f\"ur Kartographie und Geod\"asie, 2010.
+\bibitem{soffel2003} M.~Soffel et al., ``The IAU 2000 resolutions for astrometry, celestial mechanics, and metrology in
+  the relativistic framework,'' \emph{Astron.\ J.}\ 126, 2687 (2003).
+\bibitem{will} C.~M.~Will, \emph{Theory and Experiment in Gravitational Physics}, 2nd ed., Cambridge University Press, 2018.
+\bibitem{moyer} T.~D.~Moyer, \emph{Formulation for Observed and Computed Values of Deep Space Network Data Types for
+  Navigation}, JPL Deep-Space Communications and Navigation Series, Wiley, 2003.
+\bibitem{mcinnes1999} C.~R.~McInnes, \emph{Solar Sailing: Technology, Dynamics and Mission Applications}, Springer, 1999, \S4.4.
+\bibitem{acs3} W.~K.~Wilkie et al., ``An overview of the NASA Advanced Composite Solar Sail (ACS3) technology
+  demonstration project,'' AIAA SciTech 2021.
+  \url{https://ntrs.nasa.gov/api/citations/20205011395/downloads/Wilkie_SciTech_2021_ACS3_overview_20201209_rev_0_for_review.pdf}
+\bibitem{neascout} NASA, NEA Scout mission overview (2018).
+  \url{https://ntrs.nasa.gov/api/citations/20180006968/downloads/20180006968.pdf}
+\bibitem{howell2011} G.~G.~Wawrzyniak and K.~C.~Howell, ``Generating solar sail trajectories in the Earth--Moon system
+  using augmented finite-difference methods,'' \emph{Int.\ J.\ Aerospace Eng.}, 2011.
+  \url{https://engineering.purdue.edu/people/kathleen.howell.1/Publications/Journals/2011_IJAE_WawHow.pdf}
+\bibitem{howell2015} A.~Das-Stuart and K.~C.~Howell, solar sail transfers in the Earth--Moon system, AAS 2015.
+  \url{https://engineering.purdue.edu/people/kathleen.howell.1/Publications/Conferences/2015_AAS_DasHow.pdf}
+\bibitem{matloff2023} G.~L.~Matloff, sundiver solar sails, International Symposium on Solar Sailing 2023.
+  \url{https://www.citytech.cuny.edu/isss2023/docs/presentations/13_June_6_Matloff.pdf}
+\bibitem{sundiver2020} ``The Sun Diver,'' arXiv:2009.12659 (2020).
+\bibitem{niac} NASA NIAC, ``Extreme Solar Sailing for Breakthrough Space Exploration,'' 2021 Phase I.
+  \url{https://www.nasa.gov/directorates/spacetech/niac/2021_Phase_I/Extreme_Solar_Sailing_for_Breakthrough_Space_Exploration}
+\end{thebibliography}
+
+\end{document}
