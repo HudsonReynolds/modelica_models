@@ -30,6 +30,9 @@ package Examples "Worked models: Schwarzschild orbit and curvature, Newton-Carta
 <td>The inverse: from a lensed image (synthetic with a known mass, or read from a file) to the lens mass: ring radius, mass estimate, simulation, &chi;&sup2; and a least-squares fit with standard errors; observed, simulated and residual images in the viewer.</td></tr>
 <tr><td><a href=\"modelica://GeneralRelativity.Examples.LensInversionLibrary\">LensInversionLibrary</a></td>
 <td>Eight synthetic lenses that look different on the sky (ring, double, giant arc, Einstein cross, point mass, noisy, group, low-mass), each inverted; a gallery in the viewer to pick from.</td></tr>
+<tr><td><a href=\"modelica://GeneralRelativity.Examples.SolarSailCislunar\">SolarSailCislunar</a>,
+<a href=\"modelica://GeneralRelativity.Examples.SolarSailSundiver\">SolarSailSundiver</a></td>
+<td>A solar sail from geostationary orbit to the Moon, and a fast sundiver leaving the solar system at 45 km/s: how far a Newtonian inertial navigator drifts from the geodesic truth (metres versus 130 km), split by cause; error visualization in the viewer.</td></tr>
 <tr><td><a href=\"modelica://GeneralRelativity.Examples.SchwarzschildCurvature\">SchwarzschildCurvature</a></td>
 <td>Christoffel symbols against closed form, vacuum Ricci, Kretschmann, implied stress-energy.</td></tr>
 <tr><td><a href=\"modelica://GeneralRelativity.Examples.EarthJ2Orbit\">EarthJ2Orbit</a></td>

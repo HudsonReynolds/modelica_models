@@ -59,6 +59,8 @@ caller-chosen step per coordinate
 <td><a href=\"modelica://GeneralRelativity.Perturbation\">Perturbation</a></td></tr>
 <tr><td>Gravitational lensing: cosmological distances, Einstein radii, point-mass and galaxy deflections; lens inversion from a lensed image to the mass behind it</td>
 <td><a href=\"modelica://GeneralRelativity.Lensing\">Lensing</a></td></tr>
+<tr><td>Inertial navigation of a solar sail with Newtonian mechanics versus the geodesic equations of motion: sail force and steering, clock rate, proper-to-coordinate acceleration, de Sitter precession, and the error between the two</td>
+<td><a href=\"modelica://GeneralRelativity.Navigation\">Navigation</a></td></tr>
 <tr><td>Compact binaries: post-Newtonian inspiral with radiation reaction, quadrupole waveform, merger remnant and ringdown</td>
 <td><a href=\"modelica://GeneralRelativity.CompactBinaries\">CompactBinaries</a></td></tr>
 <tr><td>FLRW cosmology: Friedmann expansion, horizons, recombination, acoustic waves and the CMB power spectrum compared with Planck 2018</td>

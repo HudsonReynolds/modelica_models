@@ -37,7 +37,11 @@ The viewer animates every track against coordinate time <code>x[1]/c</code>;</li
 <li><code>lensImage</code> and <code>lensFit</code>: the images and the result of a lens inversion for the lensfit style
 (<a href=\"modelica://GeneralRelativity.Visualization.writeLensImage\">writeLensImage</a>,
 <a href=\"modelica://GeneralRelativity.Visualization.writeLensFit\">writeLensFit</a>; both, with the inversion itself, from
-<a href=\"modelica://GeneralRelativity.Visualization.writeLensInversion\">writeLensInversion</a>, once per case for a library).</li>
+<a href=\"modelica://GeneralRelativity.Visualization.writeLensInversion\">writeLensInversion</a>, once per case for a library);</li>
+<li><code>sailNav</code> and <code>sailNavSample</code>: a solar-sail navigation comparison and its samples, for the sailnav style
+(<a href=\"modelica://GeneralRelativity.Visualization.writeSailNavigation\">writeSailNavigation</a>,
+<a href=\"modelica://GeneralRelativity.Visualization.writeSailNavigationSample\">writeSailNavigationSample</a>, written by
+<a href=\"modelica://GeneralRelativity.Navigation.NavigationComparison\">Navigation.NavigationComparison</a>).</li>
 </ul>
 <h4>Visualization styles</h4>
 <p>The viewer shows the same scene in interchangeable styles: <b>embedding</b> (3D, embedded

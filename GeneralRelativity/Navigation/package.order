@@ -1,0 +1,13 @@
+SailScenario
+sunPosition
+moonPosition
+newtonianGravity
+gravitationalPotential
+clockRateOffset
+inShadow
+locallyOptimalSailNormal
+sailAcceleration
+properToCoordinateAcceleration
+deSitterAcceleration
+coordinateAcceleration
+NavigationComparison

@@ -16,6 +16,10 @@ package Constants "Physical constants and body parameters in SI units"
   constant Real Mpc(unit = "m") = 3.0856775814913673e22 "Megaparsec";
   constant Real arcsec(unit = "rad") = pi / 648000.0 "Second of arc";
   constant Real omega_moon(unit = "rad/s") = 2.6617e-6 "Mean sidereal lunar orbital rate";
+  constant Real AU(unit = "m") = 1.495978707e11 "Astronomical unit (IAU 2012)";
+  constant Real R_sun(unit = "m") = 6.957e8 "Nominal solar radius (IAU 2015)";
+  constant Real J_sun(unit = "kg.m2/s") = 1.92e41 "Solar spin angular momentum (helioseismology, Pijpers 1998)";
+  constant Real omega_earthOrbit(unit = "rad/s") = 2.0 * pi / (365.256363 * 86400.0) "Mean sidereal orbital rate of the Earth about the Sun";
 
   function schwarzschildRadius "r_s = 2 G M / c^2"
     input Real GM(unit = "m3/s2") "Gravitational parameter G*M";

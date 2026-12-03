@@ -64,8 +64,10 @@ artifacts; they do not own alternate copies of these models.
   Three.js viewer in `GeneralRelativity/Visualization/threejs/`, which shows
   any scene as an embedding surface, the river model, a time-dilation clock
   grid, a 2+1 spacetime diagram with light cones, a lensed deep field, or a
-  GPU ray tracer; and lens inversion, which recovers the mass behind a lensed
-  image by simulating and fitting it (`Lensing.Inversion`).
+  GPU ray tracer; lens inversion, which recovers the mass behind a lensed
+  image by simulating and fitting it (`Lensing.Inversion`); and solar-sail
+  navigation, which measures how far a Newtonian inertial navigator drifts from
+  the geodesic truth (`Navigation`).
 - `Control/`: reusable control laws and sampled controller building blocks,
   including the multirotor SE_2(3)/SO(3) log-linear controller and the
   `Multirotor.RateLoop` and `Multirotor.Allocation` inner-loop building blocks.

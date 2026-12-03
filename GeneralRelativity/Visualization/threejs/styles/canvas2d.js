@@ -9,10 +9,17 @@ window.GRPlot = {
     const { THREE } = ctx;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 2;
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.generateMipmaps = false;
-    texture.minFilter = texture.magFilter = THREE.LinearFilter;
+    // WebGL 2 fixes a texture's storage at its first upload, so a canvas redrawn at another size (a resized window, the
+    // top bar wrapping onto a second row, the render dialog's resolution) would only overwrite part of it and leave the
+    // old frame showing: a new texture for every new size.
+    const makeTexture = () => {
+      const t = new THREE.CanvasTexture(canvas);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.generateMipmaps = false;
+      t.minFilter = t.magFilter = THREE.LinearFilter;
+      return t;
+    };
+    let texture = makeTexture();
     const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
     const scene = new THREE.Scene();
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
@@ -23,7 +30,12 @@ window.GRPlot = {
       g: canvas.getContext('2d'),
       begin(r) {
         r.getDrawingBufferSize(size);
-        if (canvas.width !== size.x || canvas.height !== size.y) { canvas.width = size.x; canvas.height = size.y; }
+        if (canvas.width !== size.x || canvas.height !== size.y) {
+          canvas.width = size.x; canvas.height = size.y;
+          texture.dispose();
+          texture = makeTexture();
+          material.map = texture;
+        }
         return { w: canvas.width, h: canvas.height, u: Math.max(0.6, Math.min(canvas.width, canvas.height) / 600) };
       },
       render(r, over = false) {

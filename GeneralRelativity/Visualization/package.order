@@ -18,6 +18,8 @@ writeLens
 writeLensImage
 writeLensFit
 writeLensInversion
+writeSailNavigation
+writeSailNavigationSample
 writeTrack
 writeSample
 tidalMagnitudeSlice
